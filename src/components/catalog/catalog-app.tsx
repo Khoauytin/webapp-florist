@@ -475,8 +475,8 @@ export function CatalogApp({ categories, products, shop }: { categories: Catalog
 
       <main>
         <section className="intro" aria-label="Giới thiệu" ref={introRef}>
-          <p>{shop.name} là tiệm hoa handmade tại Hà Nội, chuyên hoa lụa và hoa sáp được kết thủ công bằng tay.</p>
-          <p>Hoa giữ dáng, giữ màu lâu và không cần tưới nước, hợp để tặng hoặc trang trí. Bạn xem mẫu bên dưới, thích mẫu nào thì bấm Đặt mẫu này để nhắn shop.</p>
+          <p>Bích Ngọc · Silk Floral Design</p>
+          <p>Chạm vào nghệ thuật từ những cánh hoa không tàn.</p>
         </section>
 
         <div className="tabs-wrap" id="mau-hoa" ref={tabsWrapRef}>
