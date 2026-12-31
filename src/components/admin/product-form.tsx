@@ -300,6 +300,8 @@ export function ImageManager({ productId, images, variantId }: { productId: stri
   const [msg, setMsg] = useState<string | null>(null);
   const inputId = `img-upload-${variantId ?? "product"}`;
   const [cropping, setCropping] = useState<ManagedImage | null>(null);
+  // The crop box takes the shape of the thumbnail the owner tapped, so the result looks like it.
+  const [cropAspect, setCropAspect] = useState(0.6);
   const [cropError, setCropError] = useState<string | null>(null);
   const cropRect = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
   const onCropChange = useCallback((rect: { x: number; y: number; width: number; height: number }) => {
@@ -351,7 +353,9 @@ export function ImageManager({ productId, images, variantId }: { productId: stri
             className="img-crop-btn"
             type="button"
             disabled={pending}
-            onClick={() => {
+            onClick={(e) => {
+              const shown = e.currentTarget.querySelector("img")?.getBoundingClientRect();
+              if (shown?.width && shown.height) setCropAspect(shown.width / shown.height);
               cropRect.current = null;
               setCropError(null);
               setCropping(img);
@@ -386,7 +390,7 @@ export function ImageManager({ productId, images, variantId }: { productId: stri
     <Dialog open={!!cropping} onClose={() => setCropping(null)} label="Cắt ảnh">
       <h2>Cắt ảnh</h2>
       <ErrorAlert message={cropError} />
-      {cropping ? <ImageCropper src={cropping.url} onChange={onCropChange} /> : null}
+      {cropping ? <ImageCropper src={cropping.url} aspect={cropAspect} onChange={onCropChange} /> : null}
       <div className="actions">
         <button className="btn btn-light" type="button" onClick={() => setCropping(null)} disabled={pending}>
           Hủy

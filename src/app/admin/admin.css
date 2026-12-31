@@ -461,12 +461,16 @@ dialog.dlg::backdrop { background: oklch(0.2 0.03 285 / 0.45); }
 .img-crop-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .img-crop-hint { position: absolute; right: 6px; bottom: 6px; padding: 2px 8px; border-radius: 999px; font-size: .72rem; font-weight: 600; color: #fff; background: oklch(0.2 0.03 285 / 0.6); }
 .cropper { display: grid; gap: var(--s2); margin: var(--s3) 0; }
-.crop-frame { position: relative; width: 100%; max-width: 300px; margin: 0 auto; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 14px; background: var(--sunken); touch-action: none; cursor: grab; user-select: none; }
-.crop-frame:active { cursor: grabbing; }
-.crop-frame img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
-.crop-grid { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px #fff; background:
-  linear-gradient(to right, transparent calc(33.33% - .5px), rgb(255 255 255 / .55) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), rgb(255 255 255 / .55) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
-  linear-gradient(to bottom, transparent calc(33.33% - .5px), rgb(255 255 255 / .55) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), rgb(255 255 255 / .55) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+.crop-stage { position: relative; margin: 0 auto; touch-action: none; user-select: none; cursor: move; }
+.crop-clip { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; background: var(--sunken); }
+.crop-clip img { display: block; width: 100%; height: 100%; max-width: none; pointer-events: none; }
+/* The bright box is what stays; the huge shadow dims the rest of the photo. */
+.crop-box { position: absolute; pointer-events: none; box-shadow: 0 0 0 9999px oklch(0.15 0.02 285 / 0.6), inset 0 0 0 2px #fff; background:
+  linear-gradient(to right, transparent calc(33.33% - .5px), oklch(1 0 0 / .7) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), oklch(1 0 0 / .7) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+  linear-gradient(to bottom, transparent calc(33.33% - .5px), oklch(1 0 0 / .7) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), oklch(1 0 0 / .7) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+.crop-handle { position: absolute; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; background: radial-gradient(circle, #fff 0 7px, oklch(0.2 0.03 285 / 0.35) 8px, transparent 9px); }
+.crop-handle[data-corner="nw"], .crop-handle[data-corner="se"] { cursor: nwse-resize; }
+.crop-handle[data-corner="ne"], .crop-handle[data-corner="sw"] { cursor: nesw-resize; }
 .crop-failed { position: absolute; inset: auto 0 45%; text-align: center; color: var(--text-soft, inherit); }
 .crop-zoom { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s3); font-size: .85rem; font-weight: 600; }
 .crop-zoom input { width: 100%; accent-color: var(--accent); }
