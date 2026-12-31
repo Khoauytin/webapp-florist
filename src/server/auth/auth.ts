@@ -12,6 +12,9 @@ import { prisma } from "@/server/db/prisma";
 export const auth = betterAuth({
   appName: "Bích Ngọc Florist",
   database: prismaAdapter(prisma, { provider: "postgresql" }),
+  // The shop is reachable at its own domain and at the Vercel address; sign-in works on both.
+  // BETTER_AUTH_URL (local or production) is trusted on top of these.
+  trustedOrigins: ["https://bichngocsilkfloral.com", "https://www.bichngocsilkfloral.com", "https://webapp-florist.vercel.app"],
   emailAndPassword: {
     enabled: true,
     disableSignUp: true,
