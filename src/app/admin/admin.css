@@ -454,7 +454,8 @@ dialog.dlg::backdrop { background: oklch(0.2 0.03 285 / 0.45); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .imggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--s2); }
 .imggrid figure { margin: 0; }
-.imggrid img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--sunken); }
+/* height: auto overrides the img height attribute, so the 3:4 ratio (same as the catalog and the crop frame) applies */
+.imggrid img { width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--sunken); }
 .imggrid figure.primary img { outline: 3px solid var(--accent); outline-offset: -3px; }
 .imggrid figcaption { display: flex; gap: 2px; margin-top: 4px; flex-wrap: wrap; }
 .img-crop-btn { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 12px; cursor: pointer; }
