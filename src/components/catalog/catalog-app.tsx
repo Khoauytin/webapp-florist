@@ -18,9 +18,11 @@ export interface CatalogProduct {
   size: string | null;
   color: string | null;
   description: string | null;
+  /** product photos first, then each variant's photos */
   images: string[];
   categoryId: string;
-  variants: { id: string; name: string; price: number }[];
+  /** imageIndex: where the variant's own photos start in `images` (null when it has none) */
+  variants: { id: string; name: string; price: number; imageIndex: number | null }[];
 }
 
 export interface ShopLinks {
@@ -459,7 +461,6 @@ export function CatalogApp({ categories, products, shop }: { categories: Catalog
           <h1>
             {shop.name.replace(/\s*Florist$/i, "")} <em>Florist</em>
           </h1>
-          <p className="hero-slogan">Hoa lụa, hoa sáp handmade cao cấp</p>
           <a className="hero-cta" href="#mau-hoa">
             Xem mẫu hoa
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -538,7 +539,6 @@ export function CatalogApp({ categories, products, shop }: { categories: Catalog
 
       <footer className="foot">
         <p className="foot-name">{shop.name}</p>
-        <p>Hoa lụa, hoa sáp handmade cao cấp · Hà Nội</p>
       </footer>
 
       <nav className="contact-bar" aria-label="Liên hệ shop" ref={barRef}>
@@ -695,6 +695,14 @@ function ProductSheet({
     }
   };
 
+  /** Scrolls the gallery to a photo, e.g. the first photo of the variant just picked. */
+  const showSlide = (index: number) => {
+    const g = gallery.current;
+    const items = g ? ([...g.children] as HTMLElement[]) : [];
+    if (!g || !items[index]) return;
+    g.scrollTo({ left: items[index].offsetLeft - items[0].offsetLeft, behavior: motionOK() ? "smooth" : "auto" });
+  };
+
   const p = product ?? shown;
   const selectedVariant = p?.variants.find((variant) => variant.id === selectedVariantId) ?? p?.variants[0] ?? null;
   const specs = p ? ([["Kích thước", p.size], ["Màu sắc", p.color]] as const).filter((s) => s[1]) : [];
@@ -766,7 +774,17 @@ function ProductSheet({
                 {p.variants.length ? (
                   <div className="variant-options" role="group" aria-label="Chọn biến thể">
                     {p.variants.map((variant) => (
-                      <button key={variant.id} type="button" className="variant-option" aria-pressed={variant.id === selectedVariant?.id} onClick={() => onVariantChange(variant.id)}>
+                      <button
+                        key={variant.id}
+                        type="button"
+                        className="variant-option"
+                        aria-pressed={variant.id === selectedVariant?.id}
+                        onClick={() => {
+                          onVariantChange(variant.id);
+                          // Show the variant's own photos; a variant without any goes back to the first photo.
+                          if (p.variants.some((option) => option.imageIndex !== null)) showSlide(variant.imageIndex ?? 0);
+                        }}
+                      >
                         {variant.name}
                       </button>
                     ))}

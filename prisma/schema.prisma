@@ -143,16 +143,21 @@ model Product {
 }
 
 model ProductImage {
-  id          String   @id @default(uuid()) @db.Uuid
-  productId   String   @map("product_id") @db.Uuid
-  product     Product  @relation(fields: [productId], references: [id])
-  storagePath String   @map("storage_path")
-  url         String
-  sortOrder   Int      @default(0) @map("sort_order")
-  isPrimary   Boolean  @default(false) @map("is_primary")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id               String          @id @default(uuid()) @db.Uuid
+  productId        String          @map("product_id") @db.Uuid
+  product          Product         @relation(fields: [productId], references: [id])
+  /// photo of one variant card; null = photo of the product itself. Deleting the variant keeps the
+  /// photo as a product photo.
+  productVariantId String?         @map("product_variant_id") @db.Uuid
+  productVariant   ProductVariant? @relation(fields: [productVariantId], references: [id], onDelete: SetNull)
+  storagePath      String          @map("storage_path")
+  url              String
+  sortOrder        Int             @default(0) @map("sort_order")
+  isPrimary        Boolean         @default(false) @map("is_primary")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([productId, sortOrder])
+  @@index([productVariantId])
   @@map("product_images")
 }
 
@@ -167,6 +172,7 @@ model ProductVariant {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   orderItems OrderItem[]
+  images     ProductImage[]
 
   @@index([productId, sortOrder])
   @@map("product_variants")
@@ -251,20 +257,21 @@ model OrderItem {
   id                  String          @id @default(uuid()) @db.Uuid
   orderId             String          @map("order_id") @db.Uuid
   order               Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId           String          @map("product_id") @db.Uuid
-  product             Product         @relation(fields: [productId], references: [id])
+  /// null once the product is deleted; the snapshots below keep the line readable
+  productId           String?         @map("product_id") @db.Uuid
+  product             Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
   productVariantId    String?         @map("product_variant_id") @db.Uuid
   productVariant      ProductVariant? @relation(fields: [productVariantId], references: [id], onDelete: SetNull)
-  productCodeSnapshot String  @map("product_code_snapshot")
-  nameSnapshot        String  @map("name_snapshot")
-  variantNameSnapshot String? @map("variant_name_snapshot")
-  unitPriceSnapshot   Int     @map("unit_price_snapshot")
+  productCodeSnapshot String          @map("product_code_snapshot")
+  nameSnapshot        String          @map("name_snapshot")
+  variantNameSnapshot String?         @map("variant_name_snapshot")
+  unitPriceSnapshot   Int             @map("unit_price_snapshot")
   /// added to each unit on top of the price snapshot (e.g. a bigger size the customer asked for)
-  extraPrice          Int     @default(0) @map("extra_price")
-  extraNote           String? @map("extra_note")
+  extraPrice          Int             @default(0) @map("extra_price")
+  extraNote           String?         @map("extra_note")
   qty                 Int
   note                String?
-  sortOrder           Int     @default(0) @map("sort_order")
+  sortOrder           Int             @default(0) @map("sort_order")
 
   @@index([orderId])
   @@index([productId])

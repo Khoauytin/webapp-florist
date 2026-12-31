@@ -244,14 +244,16 @@ export async function archiveProduct(id: string) {
   return prisma.product.update({ where: { id }, data: { isArchived: true, isVisible: false } });
 }
 
-/** Hard delete is reserved for products that have never been used in an order. */
+/**
+ * Hard delete, also for products that were ordered: their order lines keep the code, name, variant
+ * and price snapshots and only lose the link (product_id and product_variant_id become null).
+ */
 export async function deleteProduct(id: string) {
   const product = await prisma.product.findUnique({
     where: { id },
-    include: { images: { select: { storagePath: true } }, _count: { select: { orderItems: true } } },
+    include: { images: { select: { storagePath: true } } },
   });
   if (!product) throw new NotFoundError("Không tìm thấy sản phẩm.");
-  if (product._count.orderItems) throw new AppError(`Không thể xóa ${product.code} vì sản phẩm đã có trong đơn hàng. Hãy ẩn khỏi web hoặc lưu trữ sản phẩm.`);
 
   // Remove external files first so a storage failure leaves database rows available for retry.
   await Promise.all(product.images.map((image) => storage().remove(image.storagePath)));
@@ -324,7 +326,7 @@ export async function publicCatalog() {
         where: { isVisible: true, isArchived: false },
         orderBy: { code: "asc" },
         include: {
-          images: { orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }], select: { url: true } },
+          images: { orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }], select: { url: true, productVariantId: true } },
           variants: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, price: true } },
         },
       },

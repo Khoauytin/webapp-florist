@@ -19,7 +19,8 @@ export interface FormLine {
   key: string;
   /** existing order line when editing (keeps its price snapshot) */
   id?: string;
-  productId: string;
+  /** null on an old line whose product has since been deleted */
+  productId: string | null;
   productVariantId: string | null;
   variantName: string | null;
   /** variants a new line can switch between; existing lines keep their snapshot */

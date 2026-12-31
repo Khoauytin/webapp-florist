@@ -74,14 +74,6 @@
     color: #fff;
     text-shadow: 0 1px 14px rgba(22, 51, 91, .28);
   }
-  .hero-slogan {
-    margin: 16px 0 0;
-    max-width: 17em;
-    text-wrap: balance;
-    font-size: 1.0625rem;
-    font-weight: 600;
-    line-height: 1.4;
-  }
   .hero-cta {
     display: inline-flex;
     align-items: center;
@@ -551,7 +543,6 @@
     }
     .hero-copy { flex: 0 0 42%; padding: 0 0 0 clamp(32px, 6vw, 96px); }
     .hero h1 { font-size: clamp(4rem, 7.4vw, 6.6rem); }
-    .hero-slogan { font-size: 1.3rem; }
     .hero-photo { flex: 1; align-self: stretch; margin: 0 0 0 -6%; padding: 0; }
     .hero-photo img {
       position: absolute;
@@ -601,7 +592,6 @@
   /* Hero: từng dòng hiện lần lượt, ảnh hoa lắng xuống từ hơi phóng to */
   .hero h1 { animation: rise-in .7s var(--ease-out) both; }
   .hero h1 em { animation: rise-in .7s var(--ease-out) 90ms both; }
-  .hero-slogan { animation: rise-in .7s var(--ease-out) .2s both; }
   .hero-cta { animation: rise-in .7s var(--ease-out) .3s both; transition: transform .12s var(--ease-out), box-shadow .24s var(--ease-out); }
   .hero-cta svg { transition: transform .24s var(--ease-out); }
   .hero-cta:active { transform: scale(.96); box-shadow: 0 2px 8px rgba(22, 51, 91, .16); }

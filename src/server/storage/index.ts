@@ -8,6 +8,8 @@ import { createClient } from "@supabase/supabase-js";
  */
 export interface StorageDriver {
   put(key: string, body: Buffer, contentType: string): Promise<{ url: string }>;
+  /** bytes of a stored file (used to crop a photo on the server) */
+  read(key: string): Promise<Buffer>;
   remove(key: string): Promise<void>;
 }
 
@@ -25,6 +27,9 @@ const localDriver: StorageDriver = {
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, body);
     return { url: `/api/files/${key}` };
+  },
+  async read(key) {
+    return readFile(path.join(LOCAL_ROOT, safeKey(key)));
   },
   async remove(key) {
     try {
@@ -46,6 +51,11 @@ function supabaseDriver(): StorageDriver {
       const { error } = await client.storage.from(bucket).upload(safeKey(key), body, { contentType, upsert: true });
       if (error) throw error;
       return { url: client.storage.from(bucket).getPublicUrl(key).data.publicUrl };
+    },
+    async read(key) {
+      const { data, error } = await client.storage.from(bucket).download(safeKey(key));
+      if (error) throw error;
+      return Buffer.from(await data.arrayBuffer());
     },
     async remove(key) {
       const { error } = await client.storage.from(bucket).remove([safeKey(key)]);

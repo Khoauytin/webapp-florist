@@ -13,7 +13,8 @@ import { formatMoney } from "@/lib/format";
 export interface OrderItemInput {
   /** existing order line when editing; its name/price snapshot is kept */
   id?: string | null;
-  productId: string;
+  /** null only on an existing line whose product was deleted */
+  productId: string | null;
   /** selected variant for a variant product; omitted selects its first card */
   productVariantId?: string | null;
   /** quoted price for a new catalog item that has no listed price */
@@ -128,12 +129,12 @@ function extra(item: OrderItemInput) {
 /** Snapshots for new lines. Hidden and unpriced products can be ordered; archived ones cannot. */
 async function snapshotNewLines(tx: Tx, items: OrderItemInput[]) {
   const products = await tx.product.findMany({
-    where: { id: { in: items.map((i) => i.productId) } },
+    where: { id: { in: items.flatMap((i) => (i.productId ? [i.productId] : [])) } },
     include: { variants: { orderBy: { sortOrder: "asc" } } },
   });
   const byId = new Map(products.map((p) => [p.id, p]));
   return items.map((item) => {
-    const p = byId.get(item.productId);
+    const p = item.productId ? byId.get(item.productId) : undefined;
     if (!p || p.isArchived) throw new AppError("Có mẫu không còn bán. Hãy xóa dòng đó khỏi đơn.");
     const variant = item.productVariantId ? p.variants.find((row) => row.id === item.productVariantId) : p.variants[0];
     if (p.variants.length && !variant) throw new AppError(`Biến thể của mẫu "${p.name}" không hợp lệ. Hãy chọn lại.`, { items: `Chọn lại biến thể cho "${p.name}"` });
@@ -363,15 +364,17 @@ export async function todoSummary(from: Ymd, to: Ymd) {
   const per = new Map<string, { productId: string; code: string; name: string; qty: number; imageUrl: string | null }>();
   for (const o of orders) {
     for (const i of o.items) {
-      const row = per.get(i.productId) ?? {
-        productId: i.productId,
+      // Lines of a deleted product have no product id; group them by their code snapshot.
+      const key = i.productId ?? `deleted:${i.productCodeSnapshot}`;
+      const row = per.get(key) ?? {
+        productId: key,
         code: i.productCodeSnapshot,
         name: i.nameSnapshot,
         qty: 0,
-        imageUrl: i.product.images[0]?.url ?? null,
+        imageUrl: i.product?.images[0]?.url ?? null,
       };
       row.qty += i.qty;
-      per.set(i.productId, row);
+      per.set(key, row);
     }
   }
   const products = [...per.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "vi"));
@@ -423,7 +426,10 @@ interface TopSellingProductRow {
   revenue: bigint;
 }
 
-/** Top five products from completed orders, ranked by sold quantity or item revenue. */
+/**
+ * Top five products from completed orders, ranked by sold quantity or item revenue.
+ * Deleted products still count, grouped by the code snapshot on their order lines.
+ */
 export async function topSellingProducts(rankBy: ProductRanking = "quantity") {
   const orderBy =
     rankBy === "revenue"
@@ -431,17 +437,17 @@ export async function topSellingProducts(rankBy: ProductRanking = "quantity") {
       : Prisma.sql`SUM(oi.qty)::bigint DESC, SUM(oi.qty::bigint * (oi.unit_price_snapshot::bigint + oi.extra_price::bigint)) DESC`;
   const rows = await prisma.$queryRaw<TopSellingProductRow[]>`
     SELECT
-      p.id AS "productId",
-      p.code,
-      p.name,
+      COALESCE(oi.product_id::text, 'deleted:' || oi.product_code_snapshot) AS "productId",
+      COALESCE(MAX(p.code), MAX(oi.product_code_snapshot)) AS code,
+      COALESCE(MAX(p.name), MAX(oi.name_snapshot)) AS name,
       SUM(oi.qty)::bigint AS quantity,
       SUM(oi.qty::bigint * (oi.unit_price_snapshot::bigint + oi.extra_price::bigint))::bigint AS revenue
     FROM order_items oi
     INNER JOIN orders o ON o.id = oi.order_id
-    INNER JOIN products p ON p.id = oi.product_id
+    LEFT JOIN products p ON p.id = oi.product_id
     WHERE o.status = 'COMPLETED'
-    GROUP BY p.id, p.code, p.name
-    ORDER BY ${orderBy}, p.name ASC, p.code ASC
+    GROUP BY 1
+    ORDER BY ${orderBy}, name ASC, code ASC
     LIMIT 5`;
   return rows.map((row) => ({
     productId: row.productId,

@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/admin/icon";
+import { ImageCropper } from "@/components/admin/image-cropper";
+import { uploadPhotos } from "@/components/admin/image-upload";
 import { Dialog, ErrorAlert, Field, MoneyInput, Switch, toast } from "@/components/admin/ui";
 import {
   archiveProductAction,
+  cropImageAction,
   deleteProductAction,
   previewCodeAction,
   removeImageAction,
@@ -35,12 +38,15 @@ export function ProductForm({
   initial,
   categories,
   initialPreview,
+  variantImages = {},
 }: {
   productId: string | null;
   code?: string;
   initial: ProductFormValues;
   categories: { id: string; name: string; codePrefix: string }[];
   initialPreview: string | null;
+  /** saved photos of each variant card, by variant id */
+  variantImages?: Record<string, ManagedImage[]>;
 }) {
   const router = useRouter();
   const [v, setV] = useState(initial);
@@ -200,6 +206,12 @@ export function ProductForm({
                     <MoneyInput id={`variant-price-${variant.key}`} value={variant.price} onChange={(price) => updateVariant(variant.key, { price })} placeholder="Nhập giá" />
                   </Field>
                 </div>
+                <p className="variant-photos-label">Ảnh của biến thể</p>
+                {productId && variant.id ? (
+                  <ImageManager productId={productId} variantId={variant.id} images={variantImages[variant.id] ?? []} />
+                ) : (
+                  <p className="muted small">{productId ? "Bấm Lưu sản phẩm rồi thêm ảnh cho biến thể này." : "Tạo sản phẩm xong thì thêm được ảnh cho biến thể."}</p>
+                )}
               </article>
             ))}
             <button className="btn btn-light btn-block" type="button" onClick={addVariant} disabled={v.variants.length >= 20}>
@@ -261,7 +273,7 @@ export function ProductForm({
       <Dialog open={deleting} onClose={() => setDeleting(false)} label="Xóa sản phẩm">
         <h2>Xóa vĩnh viễn mẫu {code}?</h2>
         <ErrorAlert message={deleteError} />
-        <p className="muted">Sản phẩm và toàn bộ ảnh sẽ bị xóa, không thể khôi phục. Sản phẩm đã có trong đơn hàng sẽ không xóa được; bạn vẫn có thể ẩn khỏi web hoặc lưu trữ.</p>
+        <p className="muted">Sản phẩm và toàn bộ ảnh sẽ bị xóa, không thể khôi phục. Các đơn đã đặt mẫu này vẫn giữ nguyên mã, tên và giá lúc đặt. Nếu chỉ muốn tạm cất đi, hãy chọn Lưu trữ.</p>
         <div className="actions">
           <button className="btn btn-light" type="button" onClick={() => setDeleting(false)} disabled={pending}>
             Không
@@ -278,45 +290,50 @@ export function ProductForm({
   );
 }
 
-/** Downscale in the browser so phone photos upload fast and stay under the request limit. */
-async function shrink(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.88));
-}
+type ManagedImage = { id: string; url: string; isPrimary: boolean };
 
-export function ImageManager({ productId, images }: { productId: string; images: { id: string; url: string; isPrimary: boolean }[] }) {
+/** Photo grid with upload, for the product itself or (with `variantId`) for one variant card. */
+export function ImageManager({ productId, images, variantId }: { productId: string; images: ManagedImage[]; variantId?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const input = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const inputId = `img-upload-${variantId ?? "product"}`;
+  const [cropping, setCropping] = useState<ManagedImage | null>(null);
+  const [cropError, setCropError] = useState<string | null>(null);
+  const cropRect = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  const onCropChange = useCallback((rect: { x: number; y: number; width: number; height: number }) => {
+    cropRect.current = rect;
+  }, []);
+  const saveCrop = () => {
+    const image = cropping;
+    const rect = cropRect.current;
+    if (!image || !rect) return;
+    start(async () => {
+      setCropError(null);
+      let r: { ok: boolean; message?: string; error?: string };
+      try {
+        r = await cropImageAction(productId, image.id, rect);
+      } catch {
+        r = { ok: false, error: "Không lưu được. Kiểm tra mạng rồi thử lại." };
+      }
+      if (!r.ok) return setCropError(r.error ?? "Không cắt được ảnh");
+      setCropping(null);
+      toast(r.message ?? "Đã cắt ảnh");
+      router.refresh();
+    });
+  };
 
   const upload = (files: FileList | null) => {
     if (!files?.length) return;
     setMsg(null);
+    const picked = Array.from(files);
     start(async () => {
-      for (const file of Array.from(files)) {
-        let blob: Blob = file;
-        try {
-          blob = await shrink(file);
-        } catch {
-          /* keep the original if the browser cannot decode it */
-        }
-        const fd = new FormData();
-        fd.set("file", new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: blob.type || file.type }));
-        const r = await uploadImageAction(productId, fd);
-        if (!r.ok) {
-          setMsg(r.error ?? "Không tải được ảnh");
-          break;
-        }
-      }
+      const { uploaded, error } = await uploadPhotos(picked, (form) => uploadImageAction(productId, form, variantId ?? null));
       if (input.current) input.current.value = "";
-      toast("Đã cập nhật ảnh");
-      router.refresh();
+      if (error) setMsg(uploaded ? `Đã thêm ${uploaded} ảnh. ${error}` : error);
+      else toast(uploaded > 1 ? `Đã thêm ${uploaded} ảnh` : "Đã thêm ảnh");
+      if (uploaded) router.refresh();
     });
   };
   const act = (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>) =>
@@ -326,41 +343,87 @@ export function ImageManager({ productId, images }: { productId: string; images:
       router.refresh();
     });
 
+  const grid = images.length ? (
+    <div className={variantId ? "imggrid imggrid-sm" : "imggrid"}>
+      {images.map((img) => (
+        <figure key={img.id} className={!variantId && img.isPrimary ? "primary" : undefined}>
+          <button
+            className="img-crop-btn"
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              cropRect.current = null;
+              setCropError(null);
+              setCropping(img);
+            }}
+            aria-label="Cắt ảnh này"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={img.url} alt={variantId ? "Ảnh biến thể" : img.isPrimary ? "Ảnh chính" : "Ảnh mẫu"} width={120} height={160} loading="lazy" />
+            <span className="img-crop-hint" aria-hidden="true">
+              Cắt
+            </span>
+          </button>
+          <figcaption>
+            {variantId ? null : img.isPrimary ? (
+              <span className="pill st-NEW">Ảnh chính</span>
+            ) : (
+              <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => act(() => setPrimaryImageAction(productId, img.id))}>
+                Đặt chính
+              </button>
+            )}
+            <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => act(() => removeImageAction(productId, img.id))} aria-label="Xóa ảnh này">
+              Xóa
+            </button>
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  ) : variantId ? null : (
+    <p className="muted small">Chưa có ảnh. Ảnh đầu tiên sẽ là ảnh chính trên trang khách.</p>
+  );
+  const cropDialog = (
+    <Dialog open={!!cropping} onClose={() => setCropping(null)} label="Cắt ảnh">
+      <h2>Cắt ảnh</h2>
+      <ErrorAlert message={cropError} />
+      {cropping ? <ImageCropper src={cropping.url} onChange={onCropChange} /> : null}
+      <div className="actions">
+        <button className="btn btn-light" type="button" onClick={() => setCropping(null)} disabled={pending}>
+          Hủy
+        </button>
+        <button className="btn btn-ink" type="button" onClick={saveCrop} disabled={pending}>
+          {pending ? "Đang lưu..." : "Lưu ảnh đã cắt"}
+        </button>
+      </div>
+    </Dialog>
+  );
+  const picker = (
+    <div>
+      <input ref={input} id={inputId} type="file" accept="image/*" multiple className="sr" onChange={(e) => upload(e.target.files)} disabled={pending} />
+      <label htmlFor={inputId} className={variantId ? "btn btn-light btn-sm" : "btn btn-light"} aria-disabled={pending}>
+        {pending ? <span className="spinner" aria-hidden="true" /> : <Icon name="image" className={variantId ? "icon-sm" : undefined} />}
+        {pending ? "Đang tải ảnh..." : variantId ? "Thêm ảnh biến thể" : "Thêm ảnh"}
+      </label>
+    </div>
+  );
+
+  if (variantId) {
+    return (
+      <div className="variant-photos">
+        {grid}
+        <ErrorAlert message={msg} />
+        {picker}
+        {cropDialog}
+      </div>
+    );
+  }
   return (
     <section className="card pad stack" aria-labelledby="h-img">
       <h2 id="h-img">Ảnh</h2>
-      {images.length ? (
-        <div className="imggrid">
-          {images.map((img) => (
-            <figure key={img.id} className={img.isPrimary ? "primary" : undefined}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img.url} alt={img.isPrimary ? "Ảnh chính" : "Ảnh mẫu"} width={120} height={160} loading="lazy" />
-              <figcaption>
-                {img.isPrimary ? (
-                  <span className="pill st-NEW">Ảnh chính</span>
-                ) : (
-                  <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => act(() => setPrimaryImageAction(productId, img.id))}>
-                    Đặt chính
-                  </button>
-                )}
-                <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => act(() => removeImageAction(productId, img.id))} aria-label="Xóa ảnh này">
-                  Xóa
-                </button>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      ) : (
-        <p className="muted small">Chưa có ảnh. Ảnh đầu tiên sẽ là ảnh chính trên trang khách.</p>
-      )}
+      {grid}
       <ErrorAlert message={msg} />
-      <div>
-        <input ref={input} id="img-upload" type="file" accept="image/*" multiple className="sr" onChange={(e) => upload(e.target.files)} />
-        <label htmlFor="img-upload" className="btn btn-light" aria-disabled={pending}>
-          {pending ? <span className="spinner" aria-hidden="true" /> : <Icon name="image" />}
-          {pending ? "Đang tải ảnh..." : "Thêm ảnh"}
-        </label>
-      </div>
+      {picker}
+      {cropDialog}
     </section>
   );
 }

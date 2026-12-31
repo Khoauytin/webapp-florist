@@ -38,7 +38,7 @@ const orderSchema = z.object({
     .array(
       z.object({
         id: z.string().uuid().nullable().optional(),
-        productId: z.string().uuid(),
+        productId: z.string().uuid().nullable(),
         productVariantId: z.string().uuid().nullable().optional(),
         unitPrice: money.nullable().optional(),
         extraPrice: money.optional(),

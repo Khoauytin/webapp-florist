@@ -15,8 +15,10 @@ import {
   updateCategory,
   updateProduct,
 } from "@/server/services/catalog.service";
-import { createOrder } from "@/server/services/orders.service";
+import { createOrder, getOrder, todoSummary, topSellingProducts, updateOrder, changeStatus } from "@/server/services/orders.service";
 import { updateShopSettings } from "@/server/services/settings.service";
+import { addProductImage, cropProductImage, removeProductImage } from "@/server/services/images.service";
+import sharp from "sharp";
 import { readLocal, storage } from "@/server/storage";
 import { makeCategory, makeProduct, orderInput, resetDb } from "./helpers";
 
@@ -194,12 +196,49 @@ describe("hard delete catalog data", () => {
     }
   });
 
-  it("keeps products used by orders and categories that still contain products", async () => {
+  it("deletes a product that was ordered and keeps the order lines from their snapshots", async () => {
     const category = await makeCategory();
-    const product = await makeProduct(category.id);
-    await createOrder(orderInput([{ productId: product.id, qty: 1 }]));
+    const product = await makeProduct(category.id, { name: "Bó hồng", price: 300000 });
+    const variantProduct = await createProduct({ ...base, name: "Hộp gấu", categoryId: category.id, variants: [{ name: "3 gấu", price: 450000 }] });
+    const order = await createOrder(orderInput([{ productId: product.id, qty: 2 }, { productId: variantProduct.id, qty: 1 }]));
 
-    await expect(deleteProduct(product.id)).rejects.toThrow(/đã có trong đơn hàng/);
+    await deleteProduct(product.id);
+    await deleteProduct(variantProduct.id);
+
+    expect(await prisma.product.findUnique({ where: { id: product.id } })).toBeNull();
+    const kept = await getOrder(order.id);
+    expect(kept?.items.map((i) => [i.productId, i.productVariantId, i.nameSnapshot, i.variantNameSnapshot, i.unitPriceSnapshot, i.qty])).toEqual([
+      [null, null, "Bó hồng", null, 300000, 2],
+      [null, null, "Hộp gấu", "3 gấu", 450000, 1],
+    ]);
+    expect(kept?.total).toBe(1050000);
+
+    // The order can still be edited: old lines keep their snapshot.
+    await updateOrder(order.id, orderInput(kept!.items.map((i) => ({ id: i.id, productId: i.productId, qty: i.qty + 1 }))));
+    expect((await getOrder(order.id))?.total).toBe(3 * 300000 + 2 * 450000);
+
+    // A new line cannot point at the deleted product.
+    await expect(createOrder(orderInput([{ productId: product.id, qty: 1 }]))).rejects.toThrow(/không còn bán/);
+
+    // Summaries keep counting the deleted product by its code snapshot.
+    expect((await todoSummary("2026-10-27", "2026-10-27")).products.map((p) => [p.code, p.qty])).toEqual([
+      [product.code, 3],
+      [variantProduct.code, 2],
+    ]);
+    await changeStatus(order.id, "next");
+    await changeStatus(order.id, "next");
+    expect((await topSellingProducts()).map((p) => [p.code, p.name, p.quantity])).toEqual([
+      [product.code, "Bó hồng", 3],
+      [variantProduct.code, "Hộp gấu", 2],
+    ]);
+
+    // With its products gone, the category can be deleted too.
+    await deleteCategory(category.id);
+  });
+
+  it("keeps categories that still contain products", async () => {
+    const category = await makeCategory();
+    await makeProduct(category.id);
     await expect(deleteCategory(category.id)).rejects.toThrow(/còn 1 sản phẩm/);
   });
 
@@ -216,6 +255,62 @@ describe("hard delete catalog data", () => {
 
     await expect(deleteCategory(category.id)).rejects.toThrow(/còn 1 sản phẩm/);
     expect(await prisma.category.findUnique({ where: { id: category.id } })).not.toBeNull();
+  });
+});
+
+describe("variant photos", () => {
+  const photo = async () => ({ bytes: await sharp({ create: { width: 30, height: 40, channels: 3, background: "#e8a" } }).png().toBuffer(), type: "image/png" });
+
+  it("stores photos per variant card and keeps them when the card is removed", async () => {
+    const category = await makeCategory();
+    const product = await createProduct({ ...base, name: "Hộp gấu", categoryId: category.id, variants: [{ name: "3 gấu", price: 400000 }, { name: "5 gấu", price: 600000 }] });
+    const [three, five] = await prisma.productVariant.findMany({ where: { productId: product.id }, orderBy: { sortOrder: "asc" } });
+    const other = await createProduct({ ...base, name: "Khác", categoryId: category.id, variants: [{ name: "X", price: 1 }] });
+    const otherVariant = await prisma.productVariant.findFirstOrThrow({ where: { productId: other.id } });
+
+    const fivePhoto = await addProductImage(product.id, await photo(), five.id);
+    const productPhoto = await addProductImage(product.id, await photo());
+    const threePhoto = await addProductImage(product.id, await photo(), three.id);
+    try {
+      // The very first photo becomes the thumbnail, even when it belongs to a variant.
+      expect([fivePhoto.isPrimary, productPhoto.isPrimary, threePhoto.isPrimary]).toEqual([true, false, false]);
+      await expect(addProductImage(product.id, await photo(), otherVariant.id)).rejects.toThrow(/Biến thể này không còn/);
+
+      // Removing the thumbnail hands it to a product photo before a variant photo.
+      await removeProductImage(fivePhoto.id);
+      expect((await prisma.productImage.findUniqueOrThrow({ where: { id: productPhoto.id } })).isPrimary).toBe(true);
+
+      // Dropping the "3 gấu" card keeps its photo as a product photo.
+      await updateProduct(product.id, { ...base, name: "Hộp gấu", categoryId: category.id, variants: [{ id: five.id, name: "5 gấu", price: 600000 }] });
+      expect((await prisma.productImage.findUniqueOrThrow({ where: { id: threePhoto.id } })).productVariantId).toBeNull();
+    } finally {
+      await deleteProduct(product.id);
+      await deleteProduct(other.id);
+    }
+  });
+});
+
+describe("cropping a photo", () => {
+  it("replaces the stored file with the chosen part and keeps the photo's place", async () => {
+    const category = await makeCategory();
+    const product = await makeProduct(category.id);
+    const bytes = await sharp({ create: { width: 900, height: 1200, channels: 3, background: "#8bd" } }).png().toBuffer();
+    const image = await addProductImage(product.id, { bytes, type: "image/png" });
+    try {
+      await cropProductImage(image.id, { x: 0.25, y: 0.5, width: 0.5, height: 0.25 });
+
+      const after = await prisma.productImage.findUniqueOrThrow({ where: { id: image.id } });
+      expect(after.storagePath).not.toBe(image.storagePath);
+      expect(after.isPrimary).toBe(true);
+      await expect(readLocal(image.storagePath)).rejects.toThrow();
+      const meta = await sharp(await readLocal(after.storagePath)).metadata();
+      expect([meta.width, meta.height, meta.format]).toEqual([450, 300, "webp"]);
+
+      await expect(cropProductImage(image.id, { x: 0.9, y: 0.9, width: 1.5, height: 0.1 })).rejects.toThrow(/không hợp lệ/);
+      await expect(cropProductImage(image.id, { x: 0, y: 0, width: 0.01, height: 0.01 })).rejects.toThrow(/quá nhỏ/);
+    } finally {
+      await deleteProduct(product.id);
+    }
   });
 });
 

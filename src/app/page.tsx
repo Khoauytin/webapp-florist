@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { publicCatalog } from "@/server/services/catalog.service";
+import { catalogGallery } from "@/lib/catalog-gallery";
 import { getShopSettings } from "@/server/services/settings.service";
 import { CatalogApp, type CatalogCategory, type CatalogProduct } from "@/components/catalog/catalog-app";
 import "./catalog.css";
@@ -28,9 +29,8 @@ export default async function HomePage() {
       size: p.size,
       color: p.color,
       description: p.description,
-      images: p.images.map((i) => i.url),
+      ...catalogGallery(p.images, p.variants),
       categoryId: c.id,
-      variants: p.variants.map((variant) => ({ id: variant.id, name: variant.name, price: variant.price })),
     })),
   );
   return (

@@ -22,7 +22,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       </Link>
       <h1 style={{ margin: "8px 0 16px" }}>{p.name}</h1>
       <div className="stack">
-        <ImageManager productId={p.id} images={p.images.map((i) => ({ id: i.id, url: i.url, isPrimary: i.isPrimary }))} />
+        <ImageManager productId={p.id} images={p.images.filter((i) => !i.productVariantId).map((i) => ({ id: i.id, url: i.url, isPrimary: i.isPrimary }))} />
         <ProductForm
           key={p.updatedAt.toISOString()}
           productId={p.id}
@@ -39,6 +39,12 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             variants: p.variants.map((variant) => ({ id: variant.id, key: variant.id, name: variant.name, price: variant.price })),
           }}
           initialPreview={null}
+          variantImages={Object.fromEntries(
+            p.variants.map((variant) => [
+              variant.id,
+              p.images.filter((i) => i.productVariantId === variant.id).map((i) => ({ id: i.id, url: i.url, isPrimary: i.isPrimary })),
+            ]),
+          )}
         />
       </div>
     </>

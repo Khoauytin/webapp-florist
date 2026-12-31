@@ -457,6 +457,22 @@ dialog.dlg::backdrop { background: oklch(0.2 0.03 285 / 0.45); }
 .imggrid img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--sunken); }
 .imggrid figure.primary img { outline: 3px solid var(--accent); outline-offset: -3px; }
 .imggrid figcaption { display: flex; gap: 2px; margin-top: 4px; flex-wrap: wrap; }
+.img-crop-btn { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 12px; cursor: pointer; }
+.img-crop-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.img-crop-hint { position: absolute; right: 6px; bottom: 6px; padding: 2px 8px; border-radius: 999px; font-size: .72rem; font-weight: 600; color: #fff; background: oklch(0.2 0.03 285 / 0.6); }
+.cropper { display: grid; gap: var(--s2); margin: var(--s3) 0; }
+.crop-frame { position: relative; width: 100%; max-width: 300px; margin: 0 auto; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 14px; background: var(--sunken); touch-action: none; cursor: grab; user-select: none; }
+.crop-frame:active { cursor: grabbing; }
+.crop-frame img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.crop-grid { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px #fff; background:
+  linear-gradient(to right, transparent calc(33.33% - .5px), rgb(255 255 255 / .55) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), rgb(255 255 255 / .55) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+  linear-gradient(to bottom, transparent calc(33.33% - .5px), rgb(255 255 255 / .55) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), rgb(255 255 255 / .55) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+.crop-failed { position: absolute; inset: auto 0 45%; text-align: center; color: var(--text-soft, inherit); }
+.crop-zoom { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s3); font-size: .85rem; font-weight: 600; }
+.crop-zoom input { width: 100%; accent-color: var(--accent); }
+.imggrid-sm { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.variant-photos { display: grid; gap: var(--s2); }
+.variant-photos-label { margin: 0 0 calc(-1 * var(--s2)); font-size: .85rem; font-weight: 600; }
 .noimg { display: grid; place-items: center; color: var(--muted); background: var(--sunken); }
 .selline .noimg, .line .noimg { width: 56px; height: 56px; border-radius: 12px; }
 .permodel .noimg { width: 40px; height: 40px; border-radius: 10px; }

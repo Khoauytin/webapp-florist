@@ -82,7 +82,7 @@ export function OrderForm({
   const shown = q || categoryId ? results : initialProducts;
   const isSearching = !!(q || categoryId) && searching;
   const selectedQty = new Map<string, number>();
-  for (const line of v.lines) selectedQty.set(line.productId, (selectedQty.get(line.productId) ?? 0) + line.qty);
+  for (const line of v.lines) if (line.productId) selectedQty.set(line.productId, (selectedQty.get(line.productId) ?? 0) + line.qty);
 
   const lookup = async () => {
     if (v.customerPhone.replace(/\D/g, "").length < 9) return;

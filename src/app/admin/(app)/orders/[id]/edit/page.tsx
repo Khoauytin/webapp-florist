@@ -47,7 +47,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       name: i.nameSnapshot,
       price: i.unitPriceSnapshot,
       isPriceEditable: false,
-      imageUrl: i.product.images[0]?.url ?? null,
+      imageUrl: i.product?.images[0]?.url ?? null,
       extraPrice: i.extraPrice,
       extraNote: i.extraNote ?? "",
       qty: i.qty,

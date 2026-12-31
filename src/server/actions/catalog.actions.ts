@@ -18,7 +18,7 @@ import {
   updateCategory,
   updateProduct,
 } from "@/server/services/catalog.service";
-import { addProductImage, removeProductImage, setPrimaryImage } from "@/server/services/images.service";
+import { addProductImage, cropProductImage, removeProductImage, setPrimaryImage } from "@/server/services/images.service";
 import { idsValid } from "@/lib/ids";
 
 function refresh(productId?: string) {
@@ -103,11 +103,21 @@ export async function quickUpdateAction(rows: z.input<typeof quickSchema>) {
   return run(() => quickUpdate(parsed.data), `Đã lưu ${parsed.data.length} sản phẩm`);
 }
 
-export async function uploadImageAction(productId: string, form: FormData): Promise<ActionState> {
-  if (!idsValid(productId)) return INVALID_ID;
+/** `variantId` puts the photo on that variant card instead of the product. */
+export async function uploadImageAction(productId: string, form: FormData, variantId: string | null = null): Promise<ActionState> {
+  if (!idsValid(productId, variantId)) return INVALID_ID;
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Chưa chọn ảnh." };
-  return run(async () => addProductImage(productId, { bytes: Buffer.from(await file.arrayBuffer()), type: file.type }), "Đã thêm ảnh", productId);
+  return run(async () => addProductImage(productId, { bytes: Buffer.from(await file.arrayBuffer()), type: file.type }, variantId), "Đã thêm ảnh", productId);
+}
+
+const cropSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), width: z.number().gt(0).max(1), height: z.number().gt(0).max(1) });
+
+export async function cropImageAction(productId: string, imageId: string, rect: z.input<typeof cropSchema>) {
+  if (!idsValid(productId, imageId)) return INVALID_ID;
+  const parsed = cropSchema.safeParse(rect);
+  if (!parsed.success) return { ok: false, error: "Khung cắt không hợp lệ." } satisfies ActionState;
+  return run(() => cropProductImage(imageId, parsed.data), "Đã cắt ảnh", productId);
 }
 
 export async function setPrimaryImageAction(productId: string, imageId: string) {
